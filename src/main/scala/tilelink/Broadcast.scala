@@ -50,8 +50,16 @@ class TLBroadcast(params: TLBroadcastParams)(implicit p: Parameters) extends Laz
       mp.v1copy(
         endSinkId  = params.numTrackers,
         managers   = mp.managers.map { m =>
-          // We are the last level manager
-          // require (!m.supportsAcquireB)
+          // We are the last level manager.
+          // The BroadcastHub has no outer B/C/E channels, so a coherent manager below it (e.g. a
+          // system cache under a cluster-boundary hub) can never probe the caches above it: data
+          // shared with other clusters is not kept coherent. This is allowed (see the cluster
+          // broadcast key), but say so at elaboration time.
+          if (m.supportsAcquireB) {
+            println(s"[warning] TLBroadcast: ${m.name} below this hub supports AcquireB, so caches above " +
+              "the hub will not be probed by it and are not coherent with other clients of that manager. " +
+              "Use a coherent cluster cache (e.g. WithClusterInclusiveCache) for a coherent hierarchy.")
+          }
           // We only manage addresses which are uncached
           if (m.regionType == RegionType.UNCACHED) {
             // The device had better support line transfers
